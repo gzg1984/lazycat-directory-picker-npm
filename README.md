@@ -1,29 +1,35 @@
 # lazycat-directory-picker
 
-用于懒猫微服应用的 Vue 3 目录选择组件。它只负责界面和目录选择协议；目录安全与枚举由配套的 Go 模块完成。
+Vue 3 通用目录/文件选择组件，用于懒猫微服应用。
 
-配套模块：`github.com/gzg1984/lazycat-directory-picker-go`
+该模块只负责：
+
+- 浏览懒猫内部存储目录
+- 浏览外部存储设备及其目录
+- 按扩展名过滤普通文件
+- 返回用户选择的目录或文件
+
+该模块不负责仓库记录、ISO 索引、数据库、文件复制、上传或应用业务接口。应用应在组件事件中调用自己的业务逻辑。
+
+配套 Go 模块：`github.com/gzg1984/lazycat-directory-picker-go`
 
 ## 安装
 
 ```bash
 npm install lazycat-directory-picker
-```
-
-同时引入配套 Go 模块：
-
-```bash
 go get github.com/gzg1984/lazycat-directory-picker-go
 ```
 
-## Vue 使用
+建议成套固定版本使用；版本升级前先确认 Go 和 npm 模块的配套标签。
+
+## 目录选择
 
 ```vue
 <script setup>
 import { ref } from 'vue'
 import LazycatDirectoryPicker from 'lazycat-directory-picker'
 
-const path = ref('')
+const path = ref('/')
 const selection = ref({
   internal: true,
   externalDeviceName: ''
@@ -35,24 +41,86 @@ const selection = ref({
     v-model="path"
     :selection="selection"
     api-base="/api/directory-picker"
+    @change="onDirectoryChange"
   />
 </template>
 ```
 
-组件事件：
-
-- `v-model`：相对目录字符串，例如 `Movies` 或 `/`。
-- `change(selection)`：完整选择对象：
+目录模式的 `change` payload：
 
 ```json
 {
-  "path": "Movies",
+  "path": "ISO",
   "internal": true,
   "externalDeviceName": ""
 }
 ```
 
-外部存储时，`internal` 为 `false`，`externalDeviceName` 为选中的设备名。
+## 文件选择
+
+```vue
+<script setup>
+import { ref } from 'vue'
+import LazycatDirectoryPicker from 'lazycat-directory-picker'
+
+const selectedFile = ref('')
+
+function onFileSelected(file) {
+  // 在应用中调用业务接口：
+  // POST /api/import-file { path: file.path }
+  console.log(file)
+}
+</script>
+
+<template>
+  <LazycatDirectoryPicker
+    v-model="selectedFile"
+    mode="files"
+    :file-extensions="['iso']"
+    api-base="/api/directory-picker"
+    @file-selected="onFileSelected"
+  />
+</template>
+```
+
+文件模式的 `file-selected` payload：
+
+```json
+{
+  "path": "ISO/ubuntu.iso",
+  "name": "ubuntu.iso",
+  "size": 6482409472,
+  "internal": true,
+  "externalDeviceName": ""
+}
+```
+
+注意：
+
+- `file-extensions` 不区分大小写。
+- `['iso']` 和 `['.iso']` 都合法。
+- 未传 `file-extensions` 时可列出普通文件，但不会限制扩展名。
+- 点击目录会进入目录；点击文件只触发选择事件，不执行业务操作。
+
+## Props
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `modelValue` / `v-model` | `string` | `''` | 当前目录或选择的文件相对路径 |
+| `selection` | `object` | `null` | 初始存储选择 |
+| `apiBase` | `string` | `/api/directory-picker` | Go 模块路由前缀 |
+| `mode` | `'directory' \| 'files'` | `'directory'` | 浏览目录或目录与过滤后的文件 |
+| `fileExtensions` | `string[]` | `[]` | 文件扩展名过滤列表 |
+| `disabled` | `boolean` | `false` | 禁用浏览和选择 |
+| `labels` | `object` | 内置英文 | 界面文案覆盖 |
+
+## Events
+
+| Event | Payload | 说明 |
+| --- | --- | --- |
+| `update:modelValue` | `string` | 支持 `v-model` |
+| `change` | directory or file object | 浏览目录或选择文件 |
+| `file-selected` | file object | 文件模式下点击文件 |
 
 ## 配套 Go 服务
 
@@ -68,9 +136,32 @@ picker := directorypicker.New(directorypicker.Config{
 picker.Register(router)
 ```
 
-必须成套引入；npm 组件的 `apiBase` 应与 Go 模块的 `RoutePrefix`一致。
+Go 模块接口：
 
-兼容懒猫微服仓库现有接口时，可以将 `apiBase` 设置为仓库路径前缀：
+```text
+GET /api/directory-picker/devices
+GET /api/directory-picker/options?internal=true&dir=ISO
+GET /api/directory-picker/options?internal=true&dir=ISO&include_files=true&extensions=iso
+GET /api/directory-picker/options?internal=false&external_device_name=USB1&dir=ISO&include_files=true&extensions=iso
+```
+
+目录响应：
+
+```json
+{
+  "dir": "ISO",
+  "internal": true,
+  "external_device_name": "",
+  "entries": [
+    { "name": "Movies", "isDir": true, "size": 0 },
+    { "name": "ubuntu.iso", "isDir": false, "size": 6482409472 }
+  ]
+}
+```
+
+## 懒猫仓库兼容接口
+
+已有仓库接口可继续使用：
 
 ```vue
 <LazycatDirectoryPicker
@@ -79,30 +170,11 @@ picker.Register(router)
 />
 ```
 
-组件会自动使用：
+组件会自动将请求映射为：
 
 ```text
 GET /api/repos/1/path/external-devices
 GET /api/repos/1/path/options?internal=true&dir=Movies
 ```
 
-## API 协议
-
-```text
-GET /api/directory-picker/devices
-GET /api/directory-picker/options?internal=true&dir=Movies
-GET /api/directory-picker/options?internal=false&external_device_name=USB1&dir=Movies
-```
-
-目录响应：
-
-```json
-{
-  "dir": "Movies",
-  "internal": true,
-  "external_device_name": "",
-  "entries": [
-    { "name": "Action", "isDir": true, "size": 0 }
-  ]
-}
-```
+此兼容模式只支持目录响应。如果需要在仓库兼容接口中列出文件，应用后端必须让该接口支持 `include_files=true` 与 `extensions=` 参数。

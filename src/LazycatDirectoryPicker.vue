@@ -41,19 +41,27 @@
       </div>
 
       <div class="lazycat-directory-picker__folders">
-        <div class="lazycat-directory-picker__folder-title">{{ labels.availableFolders }}</div>
+        <div class="lazycat-directory-picker__folder-title">
+          {{ mode === 'files' ? labels.availableFiles : labels.availableFolders }}
+        </div>
         <button
           v-for="entry in folderList"
-          :key="entry.name"
+          :key="`${entry.isDir ? 'folder' : 'file'}:${entry.name}`"
           type="button"
-          class="lazycat-directory-picker__folder"
+          :class="[
+            'lazycat-directory-picker__folder',
+            { 'lazycat-directory-picker__file': !entry.isDir }
+          ]"
           :disabled="disabled || isLoading"
-          @click="openFolder(entry)"
+          @click="entry.isDir ? openFolder(entry) : selectFile(entry)"
         >
-          📁 {{ entry.name }}
+          {{ entry.isDir ? '📁' : '📄' }} {{ entry.name }}
+          <span v-if="!entry.isDir && entry.size != null" class="lazycat-directory-picker__file-size">
+            {{ formatSize(entry.size) }}
+          </span>
         </button>
         <div v-if="!folderList.length" class="lazycat-directory-picker__muted">
-          {{ isLoading ? labels.loading : labels.noFolders }}
+          {{ isLoading ? labels.loading : (mode === 'files' ? labels.noFiles : labels.noFolders) }}
         </div>
       </div>
 
@@ -92,6 +100,15 @@ const props = defineProps({
     type: Boolean,
     default: false
   },
+  mode: {
+    type: String,
+    default: 'directory',
+    validator: (value) => ['directory', 'files'].includes(value)
+  },
+  fileExtensions: {
+    type: Array,
+    default: () => []
+  },
   labels: {
     type: Object,
     default: () => ({
@@ -105,13 +122,15 @@ const props = defineProps({
       parent: 'Parent directory',
       availableFolders: 'Available folders',
       noFolders: 'No available folders',
+      availableFiles: 'Available files',
+      noFiles: 'No available files',
       path: 'Relative path',
       pathPlaceholder: "Use '/' for storage root"
     })
   }
 })
 
-const emit = defineEmits(['update:modelValue', 'change'])
+const emit = defineEmits(['update:modelValue', 'change', 'file-selected'])
 
 const isInternal = ref(props.selection?.internal !== false)
 const externalDeviceName = ref(props.selection?.externalDeviceName || '')
@@ -137,6 +156,15 @@ function optionsUrl(params) {
     ? `${base}/options`
     : `${base}/options`
   return `${optionsBase}?${params}`
+}
+
+function formatSize(size) {
+  const value = Number(size)
+  if (!Number.isFinite(value) || value < 0) return ''
+  if (value >= 1024 * 1024 * 1024) return `${(value / 1024 / 1024 / 1024).toFixed(2)} GiB`
+  if (value >= 1024 * 1024) return `${(value / 1024 / 1024).toFixed(2)} MiB`
+  if (value >= 1024) return `${(value / 1024).toFixed(2)} KiB`
+  return `${value} B`
 }
 
 async function fetchDevices() {
@@ -172,14 +200,20 @@ async function fetchFolders(dir = '') {
     if (!isInternal.value) {
       params.set('external_device_name', externalDeviceName.value)
     }
+    if (props.mode === 'files') {
+      params.set('include_files', 'true')
+      if (props.fileExtensions.length) {
+        params.set('extensions', props.fileExtensions
+          .map((extension) => String(extension).replace(/^\./, ''))
+          .join(','))
+      }
+    }
     const response = await fetch(optionsUrl(params))
     if (!response.ok) throw new Error(await readError(response))
     const data = await response.json()
     browseDir.value = data.dir || ''
     emitSelection(browseDir.value)
-    folderList.value = Array.isArray(data.entries)
-      ? data.entries.filter((entry) => entry.isDir)
-      : []
+    folderList.value = Array.isArray(data.entries) ? data.entries : []
   } catch (cause) {
     folderList.value = []
     error.value = cause.message || 'Failed to load folders'
@@ -215,6 +249,22 @@ function openFolder(entry) {
     ? `${browseDir.value}/${entry.name}`
     : entry.name
   fetchFolders(next)
+}
+
+function selectFile(entry) {
+  const relativePath = browseDir.value
+    ? `${browseDir.value}/${entry.name}`
+    : entry.name
+  const file = {
+    path: relativePath,
+    name: entry.name,
+    size: Number(entry.size || 0),
+    internal: isInternal.value,
+    externalDeviceName: isInternal.value ? '' : externalDeviceName.value
+  }
+  emit('update:modelValue', relativePath)
+  emit('change', file)
+  emit('file-selected', file)
 }
 
 function onPathInput(event) {
@@ -336,6 +386,16 @@ onMounted(async () => {
 }
 .lazycat-directory-picker__folder:hover {
   background: #eff6ff;
+}
+.lazycat-directory-picker__file {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  color: #1e293b;
+}
+.lazycat-directory-picker__file-size {
+  color: #64748b;
+  white-space: nowrap;
 }
 .lazycat-directory-picker__muted {
   color: #64748b;
