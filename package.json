@@ -1,6 +1,6 @@
 {
   "name": "lazycat-directory-picker",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Vue directory picker for LazyCat MicroServer storage",
   "type": "module",
   "main": "./src/index.js",

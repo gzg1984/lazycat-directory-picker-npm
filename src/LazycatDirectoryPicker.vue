@@ -189,12 +189,14 @@ async function fetchFolders(dir = '') {
 }
 
 function emitSelection(path) {
+  const normalizedPath = String(path || '').trim()
+  const selectedPath = normalizedPath === '' ? '/' : normalizedPath
   const selection = {
-    path: String(path || '').trim(),
+    path: selectedPath,
     internal: isInternal.value,
     externalDeviceName: isInternal.value ? '' : externalDeviceName.value
   }
-  emit('update:modelValue', selection.path)
+  emit('update:modelValue', selectedPath)
   emit('change', selection)
 }
 
