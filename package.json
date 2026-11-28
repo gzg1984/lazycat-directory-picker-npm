@@ -1,0 +1,19 @@
+{
+  "name": "lazycat-directory-picker",
+  "version": "1.0.0",
+  "description": "Vue directory picker for LazyCat MicroServer storage",
+  "type": "module",
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "peerDependencies": {
+    "vue": "^3.0.0"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "license": "MIT"
+}
