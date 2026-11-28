@@ -124,11 +124,26 @@ const error = ref('')
 
 const isLoading = computed(() => loadingDevices.value || loadingFolders.value)
 
+function devicesUrl() {
+  const base = String(props.apiBase || '').replace(/\/+$/, '')
+  return base.endsWith('/path')
+    ? `${base}/external-devices`
+    : `${base}/devices`
+}
+
+function optionsUrl(params) {
+  const base = String(props.apiBase || '').replace(/\/+$/, '')
+  const optionsBase = base.endsWith('/path')
+    ? `${base}/options`
+    : `${base}/options`
+  return `${optionsBase}?${params}`
+}
+
 async function fetchDevices() {
   loadingDevices.value = true
   error.value = ''
   try {
-    const response = await fetch(`${props.apiBase}/devices`)
+    const response = await fetch(devicesUrl())
     if (!response.ok) throw new Error(await readError(response))
     const data = await response.json()
     devices.value = Array.isArray(data.devices) ? data.devices : []
@@ -157,7 +172,7 @@ async function fetchFolders(dir = '') {
     if (!isInternal.value) {
       params.set('external_device_name', externalDeviceName.value)
     }
-    const response = await fetch(`${props.apiBase}/options?${params}`)
+    const response = await fetch(optionsUrl(params))
     if (!response.ok) throw new Error(await readError(response))
     const data = await response.json()
     browseDir.value = data.dir || ''

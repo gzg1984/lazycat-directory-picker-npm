@@ -70,6 +70,22 @@ picker.Register(router)
 
 必须成套引入；npm 组件的 `apiBase` 应与 Go 模块的 `RoutePrefix`一致。
 
+兼容懒猫微服仓库现有接口时，可以将 `apiBase` 设置为仓库路径前缀：
+
+```vue
+<LazycatDirectoryPicker
+  v-model="path"
+  api-base="/api/repos/1/path"
+/>
+```
+
+组件会自动使用：
+
+```text
+GET /api/repos/1/path/external-devices
+GET /api/repos/1/path/options?internal=true&dir=Movies
+```
+
 ## API 协议
 
 ```text
